@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>반도체 8대 공정 교과서 | 마이스터고 취업 대비</title>
+<meta name="description" content="마이스터고 학생을 위한 반도체 8대 공정 교과서. 삼성전자 DS · SK하이닉스 고졸 채용 면접 질문 27문항 포함.">
+<style>
+:root{--bg:#e8ebee;--bar:#ffffffee;--ink:#16222d;--sub:#5a6875;--line:#d3d9df;--shadow:0 1px 3px #0003,0 6px 18px #0002;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#161c22;--bar:#1c242cee;--ink:#e8eef3;--sub:#9fb0be;--line:#2b3947;--shadow:0 1px 3px #0008,0 6px 18px #0006;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left));
+  background:var(--bar);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+header b{font-size:15px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header span{font-size:14px;color:var(--sub);font-variant-numeric:tabular-nums;white-space:nowrap}
+#pages{display:flex;flex-direction:column;align-items:center;gap:14px;
+  padding:16px calc(8px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  max-width:100%}
+.page{background:#fff;box-shadow:var(--shadow);max-width:100%}
+.page canvas{display:block;width:100%;height:100%}
+#msg{padding:48px 16px;text-align:center;color:var(--sub)}
+#fallback{display:none;width:100%;height:calc(100vh - 52px);border:0;background:#fff}
+</style>
+</head>
+<body>
+<header><b>반도체 8대 공정 교과서</b><span><span id="cur">1</span> / <span id="tot">-</span></span></header>
+<div id="msg">불러오는 중…</div>
+<main id="pages" aria-label="교재 본문"></main>
+<iframe id="fallback" src="" title="반도체 8대 공정 교과서 PDF"></iframe>
+<noscript><iframe src="semiconductor-8-process-textbook.pdf" title="반도체 8대 공정 교과서 PDF" style="width:100%;height:100vh;border:0"></iframe></noscript>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(async function () {
+  const URL_PDF = 'semiconductor-8-process-textbook.pdf';
+  const box = document.getElementById('pages');
+  const msg = document.getElementById('msg');
+  const cur = document.getElementById('cur');
+  const tot = document.getElementById('tot');
+
+  function fallback() {
+    msg.style.display = 'none';
+    box.style.display = 'none';
+    const f = document.getElementById('fallback');
+    f.src = URL_PDF + '#view=FitH';
+    f.style.display = 'block';
+  }
+
+  try {
+    if (!window.pdfjsLib) throw new Error('pdf.js not loaded');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf = await pdfjsLib.getDocument(URL_PDF).promise;
+    tot.textContent = pdf.numPages;
+
+    const holders = [];
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const page = await pdf.getPage(n);
+      const vp = page.getViewport({ scale: 1 });
+      const div = document.createElement('div');
+      div.className = 'page';
+      div.setAttribute('aria-label', n + '쪽');
+      div.appendChild(document.createElement('canvas'));
+      box.appendChild(div);
+      holders.push({ n, page, div, ratio: vp.height / vp.width, done: false, busy: false, visible: false });
+    }
+    msg.style.display = 'none';
+
+    const pageWidth = () => Math.min(box.clientWidth - 16, 900);
+
+    function layout() {
+      const w = pageWidth();
+      holders.forEach(h => {
+        h.div.style.width = w + 'px';
+        h.div.style.height = Math.round(w * h.ratio) + 'px';
+        h.done = false;
+      });
+    }
+
+    async function draw(h) {
+      if (h.done || h.busy) return;
+      h.busy = true;
+      const w = pageWidth();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const base = h.page.getViewport({ scale: 1 });
+      const vp = h.page.getViewport({ scale: (w / base.width) * dpr });
+      const c = h.div.firstChild;
+      c.width = Math.floor(vp.width);
+      c.height = Math.floor(vp.height);
+      await h.page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      h.done = true;
+      h.busy = false;
+      if (pageWidth() !== w) draw(h);   // 그리는 중 창 크기가 바뀌었으면 다시 그림
+    }
+
+    layout();
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(e => {
+        const h = holders[+e.target.getAttribute('aria-label').replace('쪽', '') - 1];
+        h.visible = e.isIntersecting;
+        if (h.visible) draw(h);
+      });
+    }, { rootMargin: '1200px 0px' });
+    holders.forEach(h => io.observe(h.div));
+
+    let t;
+    window.addEventListener('resize', () => {
+      clearTimeout(t);
+      t = setTimeout(() => { layout(); holders.forEach(h => h.visible && draw(h)); }, 150);
+    });
+
+    // 현재 쪽 표시
+    let ticking = false;
+    function updateCurrent() {
+      ticking = false;
+      const mid = window.innerHeight / 2;
+      let best = 1, bestD = Infinity;
+      holders.forEach(h => {
+        const r = h.div.getBoundingClientRect();
+        const d = Math.abs((r.top + r.bottom) / 2 - mid);
+        if (r.top < mid && r.bottom > mid) { best = h.n; bestD = -1; }
+        else if (bestD !== -1 && d < bestD) { bestD = d; best = h.n; }
+      });
+      cur.textContent = best;
+    }
+    window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(updateCurrent); } }, { passive: true });
+  } catch (err) {
+    console.warn(err);
+    fallback();
+  }
+})();
+</script>
+</body>
+</html>
